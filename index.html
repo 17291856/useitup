@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CountSense – learn why Hi-Lo card counting works</title>
+<style>
+:root{--bg:#0f1b2d;--panel:#16263d;--ink:#e9f0fa;--mut:#9db0c8;--acc:#4fd1a5;--bad:#ff7a7a;--warn:#ffc857;--line:#27405f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,Segoe UI,Roboto,sans-serif;user-select:none}
+header{padding:20px 28px 8px}
+h1{margin:0;font-size:28px}h1 span{color:var(--acc)}
+.sub{color:var(--mut);margin:4px 0 0}
+.note{margin:12px 28px;padding:10px 14px;border:1px solid var(--warn);border-radius:10px;color:var(--warn);font-size:14px}
+nav{display:flex;gap:8px;padding:8px 28px}
+nav button{background:var(--panel);color:var(--ink);border:1px solid var(--line);padding:10px 18px;border-radius:10px;font-size:15px;cursor:pointer}
+nav button.on{background:var(--acc);color:#07241b;border-color:var(--acc);font-weight:700}
+main{padding:8px 28px 40px;max-width:1100px}
+section{display:none;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
+section.on{display:block}
+.row{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin:10px 0}
+label{color:var(--mut);font-size:14px}
+select,input{background:#0c1829;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:15px}
+input{width:110px;user-select:text}
+button.go{background:var(--acc);color:#07241b;border:0;border-radius:10px;padding:10px 20px;font-weight:700;font-size:15px;cursor:pointer}
+button.go:disabled{opacity:.5;cursor:default}
+.stage{height:190px;display:flex;align-items:center;justify-content:center;gap:10px;background:#0c1829;border-radius:12px;margin:12px 0}
+.card{width:110px;height:154px;background:#fff;color:#111;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:46px;font-weight:700;box-shadow:0 6px 18px #0008}
+.card.red{color:#d11}.card small{font-size:34px;font-weight:400}
+.card.back{background:repeating-linear-gradient(45deg,#2b5aa8,#2b5aa8 8px,#234c90 8px,#234c90 16px);color:transparent}
+.big{font-size:22px}.ok{color:var(--acc)}.no{color:var(--bad)}.mut{color:var(--mut)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{padding:3px 9px;border-radius:999px;font-size:14px;background:#0c1829;border:1px solid var(--line)}
+.chip.p{color:var(--acc)}.chip.n{color:var(--bad)}
+table{border-collapse:collapse;margin:8px 0}td,th{padding:6px 12px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}
+canvas{background:#0c1829;border-radius:10px;max-width:100%}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:800px){.grid{grid-template-columns:1fr}}
+.tbl{font-size:15px}
+.legend span{display:inline-block;margin-right:14px;font-size:14px}.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Count<span>Sense</span></h1>
+  <p class="sub">Learn the math of Hi-Lo card counting: drill the running count, convert to a true count, and test the idea with a Monte Carlo simulator.</p>
+</header>
+<div class="note">Educational tool for math and probability. It is not gambling advice and does not predict real casino results. Casinos can and do bar counters, and the simulation uses simplified rules.</div>
+<nav>
+  <button id="t-drill" class="on">1 · Running count drill</button>
+  <button id="t-true">2 · True count</button>
+  <button id="t-sim">3 · Simulator</button>
+</nav>
+<main>
+
+<section id="s-drill" class="on">
+  <p><b>Hi-Lo:</b> cards 2–6 count <span class="ok">+1</span>, 7–9 count 0, 10-J-Q-K-A count <span class="no">−1</span>. Add them up as cards appear. A full deck sums to exactly 0.</p>
+  <div class="row">
+    <label>Cards <select id="n"><option>10</option><option selected>20</option><option>52</option></select></label>
+    <label>Speed <select id="spd"><option value="1500">Slow (1.5 s)</option><option value="900" selected>Medium (0.9 s)</option><option value="500">Fast (0.5 s)</option><option value="300">Pro (0.3 s)</option></select></label>
+    <label><input type="checkbox" id="peek" style="width:auto"> Show running count while dealing (learning mode)</label>
+    <button class="go" id="start">Deal</button>
+  </div>
+  <div class="stage" id="stage"><div class="card back">?</div></div>
+  <div class="big" id="peekv" style="min-height:30px"></div>
+  <div class="row" id="ans" hidden>
+    <label>What is the running count? <input id="rc" type="number" step="1"></label>
+    <button class="go" id="chk">Check</button>
+  </div>
+  <div id="fb"></div>
+  <p class="mut" id="stats"></p>
+</section>
+
+<section id="s-true">
+  <p>The running count alone is misleading: +6 with six decks left is mild, +6 with one deck left is strong. Divide by <b>decks remaining</b> to get the <b>true count</b>.</p>
+  <div class="row">
+    <div class="big">Running count <b id="q-rc">+6</b> · decks left <b id="q-d">2.0</b></div>
+  </div>
+  <div class="row">
+    <label>True count (round down to a whole number) <input id="tc" type="number" step="1"></label>
+    <button class="go" id="tchk">Check</button>
+    <button class="go" id="tnext" style="background:#2b3f5c;color:var(--ink)">New question</button>
+  </div>
+  <div id="tfb"></div>
+  <p class="mut" id="tstats"></p>
+  <p class="mut">Why it matters: a high true count means the remaining shoe is rich in 10s and aces, which helps the player (blackjacks pay 3:2, doubles win more) and hurts the dealer. A bettor who scales bets with the true count bets more when the odds are better.</p>
+</section>
+
+<section id="s-sim">
+  <p>Play millions of simulated hands (6 decks, dealer stands on soft 17, 75% dealt, blackjack pays 3:2, one split, double any two cards) with two strategies on the same rules.</p>
+  <ul class="mut" style="margin:6px 0 10px 18px;padding:0">
+    <li><b>Flat bettor:</b> 1 unit every hand, basic strategy.</li>
+    <li><b>Counter:</b> bets 1–8 units by true count, plays a few Hi-Lo index deviations, takes insurance at true count 3+.</li>
+  </ul>
+  <div class="row">
+    <label>Hands <select id="hands"><option value="100000">100,000</option><option value="500000" selected>500,000</option><option value="2000000">2,000,000</option></select></label>
+    <label>Seed <input id="seed" type="number" value="7"></label>
+    <button class="go" id="run">Run simulation</button>
+    <span class="mut" id="busy"></span>
+  </div>
+  <div id="simout" hidden>
+    <table class="tbl" id="tbl"></table>
+    <div class="grid">
+      <div><div class="mut">Average result per hand (units, before bet size) by true count at deal</div><canvas id="c1" width="520" height="300"></canvas></div>
+      <div><div class="mut">One 3,000-hand session, bankroll in units</div><canvas id="c2" width="520" height="300"></canvas>
+        <div class="legend"><span><i style="background:#9db0c8"></i>flat</span><span><i style="background:#4fd1a5"></i>counter</span></div></div>
+    </div>
+    <p class="mut" id="takeaway"></p>
+  </div>
+</section>
+</main>
+
+<script src="core.js"></script>
+<script>
+(function(){
+const C = CountSense, $ = (id)=>document.getElementById(id);
+const tabs = ["drill","true","sim"];
+tabs.forEach(t=>$("t-"+t).onclick=()=>{tabs.forEach(u=>{$("t-"+u).classList.toggle("on",u===t);$("s-"+u).classList.toggle("on",u===t)});});
+const sgn = (v)=>(v>0?"+":"")+v;
+
+// ---------- Drill ----------
+let seq=[], rc=0, timer=null, dealt=0, right=0, tried=0;
+function cardEl(r,s){const red=(s==="♥"||s==="♦");return `<div class="card ${red?"red":""}">${r}<small>${s}</small></div>`;}
+$("start").onclick=()=>{
+  clearInterval(timer); $("fb").innerHTML=""; $("ans").hidden=true; $("rc").value="";
+  const n=+$("n").value, ms=+$("spd").value, rng=C.mulberry32((Math.random()*1e9)|0);
+  const shoe=C.newShoe(1,rng); seq=shoe.slice(0,n).map(r=>({r,s:C.SUITS[(rng()*4)|0]}));
+  rc=0; let i=0; $("start").disabled=true; $("peekv").textContent="";
+  const step=()=>{
+    if(i>=n){clearInterval(timer);$("stage").innerHTML='<div class="card back">?</div>';$("ans").hidden=false;$("start").disabled=false;$("peekv").textContent="";$("rc").focus();return;}
+    const c=seq[i++]; rc+=C.hiLo(c.r); $("stage").innerHTML=cardEl(c.r,c.s);
+    $("peekv").textContent=$("peek").checked?"Running count: "+sgn(rc):"";
+  };
+  step(); timer=setInterval(step,ms);
+};
+$("chk").onclick=()=>{
+  if($("rc").value==="")return; const g=+$("rc").value; tried++; const ok=g===rc; if(ok)right++;
+  $("fb").innerHTML=`<p class="big ${ok?"ok":"no"}">${ok?"Correct!":"Not quite."} The running count was <b>${sgn(rc)}</b>${ok?"":" (you said "+sgn(g)+")"}.</p>`+
+    `<div class="chips">${seq.map(c=>{const v=C.hiLo(c.r);return `<span class="chip ${v>0?"p":v<0?"n":""}">${c.r}${c.s} ${sgn(v)}</span>`}).join("")}</div>`;
+  $("stats").textContent=`Drills right: ${right} / ${tried}`; $("ans").hidden=true;
+};
+$("rc").addEventListener("keydown",e=>{if(e.key==="Enter")$("chk").click()});
+
+// ---------- True count ----------
+let q=null, tr=0, tt=0, streak=0;
+function newQ(){
+  const d=[0.5,1,1.5,2,2.5,3,4,5,6][(Math.random()*9)|0], rcv=Math.round((Math.random()*2-0.35)*8*Math.max(1,d/1.5));
+  q={rc:rcv,d}; $("q-rc").textContent=sgn(rcv); $("q-d").textContent=d.toFixed(1); $("tc").value=""; $("tfb").innerHTML=""; $("tc").focus();
+}
+$("tnext").onclick=newQ;
+$("tchk").onclick=()=>{
+  if($("tc").value===""||!q)return; const exact=q.rc/q.d, ans=Math.floor(exact), g=+$("tc").value; tt++; const ok=g===ans; if(ok){tr++;streak++}else streak=0;
+  $("tfb").innerHTML=`<p class="big ${ok?"ok":"no"}">${ok?"Correct!":"Not quite."} ${sgn(q.rc)} ÷ ${q.d.toFixed(1)} = ${exact.toFixed(2)}, rounded down = <b>${sgn(ans)}</b>.</p>`;
+  $("tstats").textContent=`Right: ${tr} / ${tt} · streak ${streak}`;
+};
+$("tc").addEventListener("keydown",e=>{if(e.key==="Enter")$("tchk").click()});
+newQ();
+
+// ---------- Simulator ----------
+function bars(cv,keys,vals,hands){
+  const g=cv.getContext("2d"),W=cv.width,H=cv.height,L=46,B=34,T=14; g.clearRect(0,0,W,H);
+  const m=Math.max(0.03,...vals.map(Math.abs))*1.15, y=(v)=>T+(H-T-B)*(1-(v+m)/(2*m)), bw=(W-L-10)/keys.length;
+  g.strokeStyle="#27405f";g.fillStyle="#9db0c8";g.font="12px system-ui";g.textAlign="right";
+  for(const v of [-m,-m/2,0,m/2,m]){g.beginPath();g.moveTo(L,y(v));g.lineTo(W-6,y(v));g.stroke();g.fillText((v*100).toFixed(1)+"%",L-4,y(v)+4);}
+  keys.forEach((k,i)=>{const x=L+i*bw+bw*0.15,v=vals[i];g.fillStyle=v>=0?"#4fd1a5":"#ff7a7a";g.fillRect(x,Math.min(y(0),y(v)),bw*0.7,Math.abs(y(v)-y(0)));
+    g.fillStyle="#9db0c8";g.textAlign="center";g.fillText((k<=-3?"≤-3":k>=6?"≥6":k),x+bw*0.35,H-18);g.fillText(hands[i]>=1000?(hands[i]/1000).toFixed(0)+"k":hands[i],x+bw*0.35,H-4);});
+}
+function lines(cv,a,b){
+  const g=cv.getContext("2d"),W=cv.width,H=cv.height,L=50,B=22,T=10; g.clearRect(0,0,W,H);
+  const all=a.concat(b), lo=Math.min(...all,0), hi=Math.max(...all,0), pad=(hi-lo||1)*0.08, mn=lo-pad, mx=hi+pad;
+  const X=(i)=>L+(W-L-8)*i/(a.length-1), Y=(v)=>T+(H-T-B)*(1-(v-mn)/(mx-mn));
+  g.strokeStyle="#27405f";g.fillStyle="#9db0c8";g.font="12px system-ui";g.textAlign="right";
+  for(let k=0;k<=4;k++){const v=mn+(mx-mn)*k/4;g.beginPath();g.moveTo(L,Y(v));g.lineTo(W-8,Y(v));g.stroke();g.fillText(v.toFixed(0),L-4,Y(v)+4);}
+  g.strokeStyle="#6a7f9c";g.setLineDash([4,4]);g.beginPath();g.moveTo(L,Y(0));g.lineTo(W-8,Y(0));g.stroke();g.setLineDash([]);
+  for(const [s,c] of [[a,"#9db0c8"],[b,"#4fd1a5"]]){g.strokeStyle=c;g.lineWidth=2;g.beginPath();s.forEach((v,i)=>i?g.lineTo(X(i),Y(v)):g.moveTo(X(i),Y(v)));g.stroke();}
+  g.lineWidth=1;
+}
+$("run").onclick=()=>{
+  const hands=+$("hands").value, seed=+$("seed").value||1; $("run").disabled=true; $("busy").textContent="Simulating…";
+  setTimeout(()=>{
+    const f=C.simulate({hands,seed,mode:"flat"}), k=C.simulate({hands,seed:seed+1,mode:"count"});
+    const pc=(v)=>(v*100).toFixed(2)+"%", se=(v)=>"±"+(v*100*1.96).toFixed(2)+"%";
+    const fe=f.perHand, ke=k.edgePerUnitBet;
+    $("tbl").innerHTML=`<tr><th></th><th>Flat bettor</th><th>Counter</th></tr>
+      <tr><td>Hands simulated</td><td>${f.hands.toLocaleString()}</td><td>${k.hands.toLocaleString()}</td></tr>
+      <tr><td>Average bet (units)</td><td>1.00</td><td>${k.avgBet.toFixed(2)}</td></tr>
+      <tr><td>Player edge per unit wagered</td><td class="${fe>=0?"ok":"no"}">${pc(fe)}</td><td class="${ke>=0?"ok":"no"}">${pc(ke)}</td></tr>
+      <tr><td>95% margin of error</td><td>${se(f.se)}</td><td>${se(k.se/k.avgBet)}</td></tr>`;
+    const keys=[-3,-2,-1,0,1,2,3,4,5,6], bc=k.byTrueCount;
+    bars($("c1"),keys,keys.map(x=>bc[x]?bc[x].perHand:0),keys.map(x=>bc[x]?bc[x].hands:0));
+    const pf=C.path({hands:3000,seed,mode:"flat"}), pcn=C.path({hands:3000,seed,mode:"count"}); lines($("c2"),pf,pcn);
+    $("takeaway").textContent=`Reading it: the edge climbs as the true count rises (left to right), so scaling bets with the count tilts the average result toward the player. The gap between flat and counter above is the whole idea. A 3,000-hand session is short, so luck can still dominate a single path, which is why the counter's line can end below zero. Your numbers change a little with the seed because this is random sampling.`;
+    $("simout").hidden=false; $("busy").textContent=""; $("run").disabled=false; window.__sim={f,k};
+  },30);
+};
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+run 1: flat -0.594%  counter 0.398% (avg bet 1.47)
+run 2: flat -0.405%  counter 0.448% (avg bet 1.46)
+run 3: flat -0.560%  counter 0.303% (avg bet 1.45)
+run 4: flat -0.392%  counter 0.450% (avg bet 1.47)
+run 5: flat -0.362%  counter 0.515% (avg bet 1.46)
+run 6: flat -0.524%  counter 0.655% (avg bet 1.46)
+run 7: flat -0.484%  counter 0.348% (avg bet 1.46)
+run 8: flat -0.691%  counter 0.419% (avg bet 1.47)
+
+flat    -0.502% ± 0.078% (95%)
+counter 0.442% ± 0.075% (95%), avg bet 1.46

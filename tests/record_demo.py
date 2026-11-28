@@ -1,0 +1,35 @@
+import os
+from playwright.sync_api import sync_playwright
+OUT = "/home/claude/countsense_raw"; os.makedirs(OUT, exist_ok=True)
+def cap(pg, t):
+    pg.evaluate("""t=>{let d=document.getElementById('cap');if(!d){d=document.createElement('div');d.id='cap';d.style.cssText='position:fixed;left:0;right:0;bottom:0;padding:14px 24px;background:rgba(0,0,0,.9);color:#fff;font:600 22px system-ui;text-align:center;z-index:99';document.body.appendChild(d)}d.textContent=t}""", t)
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
+    ctx = b.new_context(viewport={"width": 1200, "height": 800}, record_video_dir=OUT, record_video_size={"width": 1200, "height": 800})
+    pg = ctx.new_page(); pg.goto("file:///home/claude/countsense/index.html")
+    cap(pg, "Card counting is a probability idea: when the shoe is rich in 10s and aces, the player has a small edge"); pg.wait_for_timeout(6000)
+    cap(pg, "CountSense teaches it in 3 steps: running count, true count, then test it with a simulator"); pg.wait_for_timeout(5000)
+    cap(pg, "Step 1: Hi-Lo. 2-6 = +1, 7-9 = 0, 10 to Ace = -1. Learning mode shows the count as cards appear")
+    pg.check("#peek"); pg.select_option("#n","10"); pg.select_option("#spd","900"); pg.click("#start"); pg.wait_for_selector("#ans:not([hidden])"); pg.wait_for_timeout(1500)
+    cap(pg, "Now turn the helper off and keep the count in your head"); pg.uncheck("#peek"); pg.select_option("#n","20"); pg.select_option("#spd","500"); pg.click("#start")
+    pg.wait_for_selector("#ans:not([hidden])"); pg.wait_for_timeout(800)
+    cap(pg, "Enter your count. It shows every card's value so you can see where you slipped")
+    pg.fill("#rc","3"); pg.wait_for_timeout(1500); pg.click("#chk"); pg.wait_for_timeout(7000)
+    pg.click("#t-true"); cap(pg, "Step 2: true count = running count divided by decks left. +6 means more with 1 deck left than with 6"); pg.wait_for_timeout(7000)
+    import math
+    for i in range(3):
+        rc=int(pg.inner_text("#q-rc").replace("+","")); d=float(pg.inner_text("#q-d"))
+        pg.fill("#tc", str(math.floor(rc/d))); pg.wait_for_timeout(1200); pg.click("#tchk"); pg.wait_for_timeout(3500); pg.click("#tnext"); pg.wait_for_timeout(800)
+    pg.click("#t-sim"); cap(pg, "Step 3: does it work? Simulate 500,000 hands for a flat bettor and a counter who bets more at high counts"); pg.wait_for_timeout(7000)
+    cap(pg, "Same rules: 6 decks, dealer stands on soft 17, blackjack pays 3:2. Running now..."); pg.select_option("#hands","500000"); pg.click("#run")
+    pg.wait_for_selector("#simout:not([hidden])", timeout=60000); pg.wait_for_timeout(5000)
+    cap(pg, "Flat betting loses a little each hand: the house edge. Counting flips it slightly positive per unit bet"); pg.wait_for_timeout(8000)
+    pg.evaluate("window.scrollTo({top:520,behavior:'smooth'})"); pg.wait_for_timeout(1500)
+    cap(pg, "Left: average result by true count at the deal. It rises as the count rises, which is the whole idea"); pg.wait_for_timeout(9000)
+    cap(pg, "Right: one short 3,000-hand session. Luck still dominates short runs, so paths wiggle and can end below zero"); pg.wait_for_timeout(9000)
+    pg.evaluate("window.scrollTo({top:0})")
+    cap(pg, "How we checked: 8 runs of 2,000,000 hands (benchmark in repo). Flat -0.50%, counter +0.44%, margin about 0.08%"); pg.wait_for_timeout(9000)
+    cap(pg, "Limits: simplified rules, a basic-strategy subset, no casino countermeasures. Not gambling advice"); pg.wait_for_timeout(8000)
+    cap(pg, "No server, no sign-up, runs offline in your browser. Built with Claude (AI-assisted). MIT license"); pg.wait_for_timeout(6000)
+    ctx.close(); b.close()
+print(os.listdir(OUT))
