@@ -1,71 +1,30 @@
 {
- "handsPerRun": 2000000,
- "runs": 8,
- "flatEdgeMean": -0.00501546875,
- "flatEdgeSE": 0.0003998057827533151,
- "counterEdgeMean": 0.0044216740968615895,
- "counterEdgeSE": 0.00038077549718504354,
- "counterAvgBet": 1.459824375,
- "flat": [
-  -0.005939,
-  -0.00405275,
-  -0.00560225,
-  -0.00391925,
-  -0.003619,
-  -0.0052365,
-  -0.004843,
-  -0.006912
- ],
- "counter": [
-  0.003984495352898332,
-  0.004478426714000748,
-  0.003033357805991196,
-  0.004503786450525791,
-  0.005146071341420932,
-  0.0065505365812169826,
-  0.003482263118832293,
-  0.004194455410006438
- ],
- "byTrueCount": {
-  "0": {
-   "hands": 531963,
-   "perHand": -0.00007425328453294684
+  "pantries": 300,
+  "days": 7,
+  "seed": 42,
+  "seconds": 27.9,
+  "avg_units_at_risk": 22.57,
+  "avg_wasted_units": {
+    "no_plan": 22.57,
+    "random_plan": 16.21,
+    "greedy": 5.62,
+    "annealing": 4.89
   },
-  "1": {
-   "hands": 234538,
-   "perHand": 0.004148581466542735
+  "avg_units_to_buy": {
+    "random_plan": 35.33,
+    "greedy": 20.76,
+    "annealing": 20.19
   },
-  "2": {
-   "hands": 128232,
-   "perHand": 0.010660365587372886
+  "avg_total_cost": {
+    "random_plan": 28.97,
+    "greedy": 13.29,
+    "annealing": 12.3
   },
-  "3": {
-   "hands": 72542,
-   "perHand": 0.016597281574811832
+  "waste_reduction_vs_no_plan_pct": {
+    "random_plan": 28.2,
+    "greedy": 75.1,
+    "annealing": 78.4
   },
-  "4": {
-   "hands": 41283,
-   "perHand": 0.024622726061574982
-  },
-  "5": {
-   "hands": 23302,
-   "perHand": 0.03793665779761394
-  },
-  "6": {
-   "hands": 27345,
-   "perHand": 0.03704516364966173
-  },
-  "-1": {
-   "hands": 379643,
-   "perHand": -0.005099527714194651
-  },
-  "-2": {
-   "hands": 250119,
-   "perHand": -0.016176300081161367
-  },
-  "-3": {
-   "hands": 311033,
-   "perHand": -0.02477389858953873
-  }
- }
+  "annealing_cost_better_than_greedy_in": "219 of 300",
+  "annealing_cost_worse_than_greedy_in": "0 of 300"
 }

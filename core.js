@@ -1,171 +1,141 @@
-/* CountSense core: Hi-Lo counting, simplified basic strategy, Monte Carlo shoe simulator. No dependencies. */
+/* UseItUp core: expiry-aware meal planning by simulated annealing. No dependencies. */
 (function (root) {
   "use strict";
-  const RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
-  const SUITS = ["♠", "♥", "♦", "♣"];
-  const hiLo = (r) => (["2", "3", "4", "5", "6"].includes(r) ? 1 : ["7", "8", "9"].includes(r) ? 0 : -1);
-  const val = (r) => (r === "A" ? 11 : ["10", "J", "Q", "K"].includes(r) ? 10 : +r);
+  // Recipes for 2 people. Quantities are in simple "units" (eggs, tomatoes, cups, handfuls...).
+  // Written by hand for this project (not scraped, not nutritionally verified).
+  const RECIPES = [
+    ["Tomato egg stir-fry", { tomato: 3, egg: 3, rice: 2 }],
+    ["Veggie fried rice", { rice: 3, egg: 2, carrot: 1, onion: 1 }],
+    ["Spinach omelette", { egg: 3, spinach: 2, cheese: 1 }],
+    ["Chicken & potato bake", { chicken: 2, potato: 3, onion: 1 }],
+    ["Creamy mushroom pasta", { pasta: 2, mushroom: 3, milk: 1, onion: 1 }],
+    ["Tofu & pepper stir-fry", { tofu: 2, pepper: 2, rice: 2, onion: 1 }],
+    ["Bean & cheese quesadilla", { beans: 2, cheese: 2, tortilla: 2, pepper: 1 }],
+    ["Potato & carrot soup", { potato: 2, carrot: 2, onion: 1, milk: 1 }],
+    ["Cabbage noodle stir-fry", { noodles: 2, cabbage: 3, egg: 1, carrot: 1 }],
+    ["Chicken fried noodles", { chicken: 1, noodles: 2, cabbage: 2, onion: 1 }],
+    ["Cheese toast & tomato", { bread: 3, cheese: 1, tomato: 2 }],
+    ["Banana pancakes", { banana: 2, egg: 1, milk: 1, flour: 2 }],
+    ["French toast", { bread: 4, egg: 2, milk: 1, banana: 1 }],
+    ["Yogurt chicken wraps", { chicken: 2, yogurt: 1, tortilla: 2, cabbage: 1 }],
+    ["Spinach & tofu soup", { spinach: 3, tofu: 1, onion: 1, carrot: 1 }],
+    ["Mushroom omelette", { egg: 3, mushroom: 2, cheese: 1 }],
+    ["Pepper & bean chili", { beans: 3, pepper: 2, tomato: 2, onion: 1, rice: 1 }],
+    ["Tomato pasta", { pasta: 2, tomato: 3, onion: 1, cheese: 1 }],
+    ["Potato pancakes", { potato: 3, egg: 1, flour: 1, onion: 1 }],
+    ["Carrot & bean stew", { carrot: 2, beans: 2, potato: 1, onion: 1 }],
+    ["Banana yogurt bowl", { banana: 2, yogurt: 2, bread: 1 }],
+    ["Chicken rice bowl", { chicken: 2, rice: 2, spinach: 1, egg: 1 }],
+    ["Cabbage & egg pancake", { cabbage: 3, egg: 2, flour: 2 }],
+    ["Mushroom tofu pot", { mushroom: 2, tofu: 2, cabbage: 2, noodles: 1 }],
+    ["Cheesy potato mash & spinach", { potato: 3, cheese: 1, milk: 1, spinach: 1 }],
+    ["Egg & tomato noodle soup", { noodles: 2, egg: 2, tomato: 2, spinach: 1 }],
+    ["Pepper chicken fajita", { chicken: 2, pepper: 2, tortilla: 2, onion: 1 }],
+    ["Bean burrito rice bowl", { beans: 2, rice: 2, cheese: 1, tomato: 1 }],
+    ["Veggie pasta bake", { pasta: 2, carrot: 1, pepper: 1, cheese: 1, milk: 1 }],
+    ["Yogurt carrot salad & toast", { yogurt: 1, carrot: 2, bread: 2, cabbage: 1 }],
+  ].map(([name, need]) => ({ name, need }));
+
+  const INGREDIENTS = Array.from(new Set(RECIPES.flatMap((r) => Object.keys(r.need)))).sort();
+
+  const DEFAULTS = { lambdaBuy: 0.35, repeatPenalty: 0.6 };
+
+  // pantry: [{name, qty, exp}] where exp = last day (1-based) the item can still be used. exp > H means it will not spoil in the window.
+  function simulate(plan, pantry, H, opt) {
+    const o = Object.assign({}, DEFAULTS, opt || {});
+    const stock = pantry.map((b) => ({ name: b.name, qty: b.qty, exp: b.exp }));
+    let buy = 0, used = 0;
+    const log = [];
+    for (let d = 0; d < plan.length; d++) {
+      const day = d + 1, r = RECIPES[plan[d]], fromPantry = {}, bought = {};
+      for (const [ing, q] of Object.entries(r.need)) {
+        let need = q;
+        const batches = stock.filter((b) => b.name === ing && b.qty > 0 && b.exp >= day).sort((a, b) => a.exp - b.exp);
+        for (const b of batches) {
+          if (need <= 0) break;
+          const t = Math.min(b.qty, need);
+          b.qty -= t; need -= t; used += t;
+          fromPantry[ing] = (fromPantry[ing] || 0) + t;
+        }
+        if (need > 0) { buy += need; bought[ing] = need; }
+      }
+      log.push({ day, recipe: r.name, fromPantry, bought });
+    }
+    let waste = 0; const wastedItems = {};
+    for (const b of stock) if (b.qty > 0 && b.exp <= H) { waste += b.qty; wastedItems[b.name] = (wastedItems[b.name] || 0) + b.qty; }
+    const counts = {};
+    plan.forEach((p) => (counts[p] = (counts[p] || 0) + 1));
+    const repeats = Object.values(counts).reduce((a, c) => a + (c > 1 ? c - 1 : 0), 0);
+    const cost = waste + o.lambdaBuy * buy + o.repeatPenalty * repeats;
+    return { cost, waste, buy, used, repeats, log, wastedItems };
+  }
+
+  function noPlanWaste(pantry, H) {
+    return pantry.reduce((a, b) => a + (b.exp <= H ? b.qty : 0), 0);
+  }
 
   function mulberry32(a) { return function () { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
-  function newShoe(decks, rng) {
-    const s = [];
-    for (let d = 0; d < decks; d++) for (const r of RANKS) for (let k = 0; k < 4; k++) s.push(r);
-    for (let i = s.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); const t = s[i]; s[i] = s[j]; s[j] = t; }
-    return s;
-  }
+  function randomPlan(H, rng) { return Array.from({ length: H }, () => Math.floor(rng() * RECIPES.length)); }
 
-  function total(cards) {
-    let t = 0, aces = 0;
-    for (const c of cards) { t += val(c); if (c === "A") aces++; }
-    while (t > 21 && aces > 0) { t -= 10; aces--; }
-    return { t, soft: aces > 0 };
-  }
-
-  // Basic strategy for 6 decks, dealer stands on soft 17, double on any two cards (also after split), one split per round
-  // (no re-splitting, split aces get one card), no surrender. Returns "H", "S" or "D" (D only on two cards).
-  function basic(cards, up) {
-    const { t, soft } = total(cards), u = val(up), two = cards.length === 2;
-    if (soft) {
-      if (t >= 19) return "S";
-      if (t === 18) return two && u >= 3 && u <= 6 ? "D" : u <= 8 ? "S" : "H";
-      if (t === 17) return two && u >= 3 && u <= 6 ? "D" : "H";
-      if (t === 16 || t === 15) return two && u >= 4 && u <= 6 ? "D" : "H";
-      return two && u >= 5 && u <= 6 ? "D" : "H";
-    }
-    if (t >= 17) return "S";
-    if (t >= 13) return u <= 6 ? "S" : "H";
-    if (t === 12) return u >= 4 && u <= 6 ? "S" : "H";
-    if (t === 11) return two && u <= 10 ? "D" : "H";
-    if (t === 10) return two && u <= 9 ? "D" : "H";
-    if (t === 9) return two && u >= 3 && u <= 6 ? "D" : "H";
-    return "H";
-  }
-  // A subset of well-known Hi-Lo index plays (the "Illustrious 18" family). Returns an action or null (use basic).
-  function indexPlay(cards, up, tc) {
-    const { t, soft } = total(cards), u = val(up), two = cards.length === 2;
-    if (soft) return null;
-    if (t === 16 && u === 10) return tc >= 0 ? "S" : null;
-    if (t === 16 && u === 9) return tc >= 5 ? "S" : null;
-    if (t === 15 && u === 10) return tc >= 4 ? "S" : null;
-    if (t === 13 && u === 2) return tc < -1 ? "H" : null;
-    if (t === 12 && u === 2) return tc >= 3 ? "S" : null;
-    if (t === 12 && u === 3) return tc >= 2 ? "S" : null;
-    if (t === 12 && u === 4) return tc < 0 ? "H" : null;
-    if (t === 12 && u === 5) return tc < -2 ? "H" : null;
-    if (t === 12 && u === 6) return tc < -1 ? "H" : null;
-    if (two && t === 11 && u === 11) return tc >= 1 ? "D" : null;
-    if (two && t === 10 && u === 10) return tc >= 4 ? "D" : null;
-    if (two && t === 10 && u === 11) return tc >= 4 ? "D" : null;
-    if (two && t === 9 && u === 2) return tc >= 1 ? "D" : null;
-    if (two && t === 9 && u === 7) return tc >= 3 ? "D" : null;
-    return null;
-  }
-  function decide(cards, up, tc, idx) {
-    if (idx) { const a = indexPlay(cards, up, tc); if (a) return a; }
-    return basic(cards, up);
-  }
-  function shouldSplit(c, up, tc, idx) {
-    const v = val(c), u = val(up);
-    if (v === 11 || v === 8) return true;
-    if (v === 10) return idx && ((u === 5 && tc >= 5) || (u === 6 && tc >= 4));
-    if (v === 9) return (u >= 2 && u <= 6) || u === 8 || u === 9;
-    if (v === 7) return u >= 2 && u <= 7;
-    if (v === 6) return u >= 2 && u <= 6;
-    if (v === 4) return u === 5 || u === 6;
-    if (v === 3 || v === 2) return u >= 2 && u <= 7;
-    return false;
-  }
-
-  // Bet ramp in units by (floored) true count: a typical 1-8 spread.
-  function betFor(tc) { const f = Math.floor(tc); return f <= 1 ? 1 : f === 2 ? 2 : f === 3 ? 4 : f === 4 ? 6 : 8; }
-
-  // Plays one round for a 1-unit bet. opt: {tc, index}. Returns {r, seen}: r = net units; seen = cards revealed.
-  function playRound(shoe, pos, opt) {
-    opt = opt || {}; const tc = opt.tc || 0, idx = !!opt.index;
-    const draw = () => shoe[pos.i++];
-    const p = [draw()], d = [draw()]; p.push(draw()); const hole = draw();
-    const seen = [p[0], d[0], p[1]], dealer = [d[0], hole];
-    const ins = d[0] === "A" && idx && tc >= 3;   // insurance (costs 0.5, pays 2:1)
-    const dbj = total(dealer).t === 21, pbj = total(p).t === 21;
-    if (dbj) { seen.push(hole); return { r: (pbj ? 0 : -1) + (ins ? 1 : 0), seen }; }
-    const insLoss = ins ? -0.5 : 0;
-    if (pbj) { seen.push(hole); return { r: 1.5 + insLoss, seen }; }
-    const done = []; const q = [{ c: p, st: 1, fromSplit: false, aces: false }]; let didSplit = false;
-    while (q.length) {
-      const h = q.shift();
-      if (!didSplit && !h.fromSplit && h.c.length === 2 && val(h.c[0]) === val(h.c[1]) && shouldSplit(h.c[0], d[0], tc, idx)) {
-        didSplit = true; const ace = h.c[0] === "A";
-        const c1 = draw(), c2 = draw(); seen.push(c1, c2);
-        q.unshift({ c: [h.c[1], c2], st: 1, fromSplit: true, aces: ace });
-        q.unshift({ c: [h.c[0], c1], st: 1, fromSplit: true, aces: ace });
-        continue;
-      }
-      if (!h.aces) {
-        for (;;) {
-          let a = decide(h.c, d[0], tc, idx);
-          if (a === "D" && h.c.length !== 2) a = "H";
-          if (a === "S") break;
-          const c = draw(); h.c.push(c); seen.push(c);
-          if (a === "D") { h.st = 2; break; }
-          if (total(h.c).t > 21) break;
+  // Expiry-aware greedy baseline: pick, day by day, the recipe with the best urgency-weighted use of the pantry.
+  function greedyPlan(pantry, H, opt) {
+    const o = Object.assign({}, DEFAULTS, opt || {});
+    const plan = [];
+    for (let d = 0; d < H; d++) {
+      let best = -1, bestScore = -1e9;
+      for (let r = 0; r < RECIPES.length; r++) {
+        const trial = plan.concat([r]);
+        const s = simulate(trial, pantry, H, o);
+        // reward urgency-weighted pantry use, punish purchases and repeats
+        let score = 0;
+        const stock = pantry.map((b) => ({ ...b }));
+        for (let k = 0; k < trial.length; k++) {
+          for (const [ing, q] of Object.entries(RECIPES[trial[k]].need)) {
+            let need = q;
+            for (const b of stock.filter((b) => b.name === ing && b.qty > 0 && b.exp >= k + 1).sort((a, b) => a.exp - b.exp)) {
+              if (need <= 0) break;
+              const t = Math.min(b.qty, need); b.qty -= t; need -= t;
+              score += t * (b.exp <= H ? 1 + 3 / Math.max(1, b.exp - k) : 0.1);
+            }
+          }
         }
+        score -= o.lambdaBuy * 3 * s.buy + o.repeatPenalty * 2 * s.repeats;
+        if (score > bestScore) { bestScore = score; best = r; }
       }
-      done.push(h);
+      plan.push(best);
     }
-    seen.push(hole);
-    let r = insLoss;
-    const live = done.some((h) => total(h.c).t <= 21);
-    let dt = total(dealer);
-    if (live) while (dt.t < 17) { const c = draw(); dealer.push(c); seen.push(c); dt = total(dealer); }
-    for (const h of done) {
-      const pt = total(h.c).t;
-      if (pt > 21) r -= h.st; else if (dt.t > 21 || pt > dt.t) r += h.st; else if (pt < dt.t) r -= h.st;
-    }
-    return { r, seen };
+    return plan;
   }
 
-  // Monte Carlo of ONE strategy. mode "flat": 1 unit, basic strategy only. mode "count": Hi-Lo bet ramp + index plays + insurance.
-  function simulate(opt) {
-    const o = Object.assign({ hands: 200000, decks: 6, penetration: 0.75, seed: 1, mode: "flat", ramp: betFor }, opt || {});
-    const rng = mulberry32(o.seed), counting = o.mode === "count";
-    let n = 0, s = 0, s2 = 0, sb = 0, sr = 0;
-    const buckets = {};
-    while (n < o.hands) {
-      const shoe = newShoe(o.decks, rng), pos = { i: 0 };
-      let rc = 0; const limit = Math.floor(shoe.length * o.penetration);
-      while (pos.i < limit && n < o.hands) {
-        const tc = rc / Math.max(0.5, (shoe.length - pos.i) / 52), bet = counting ? o.ramp(tc) : 1;
-        const { r, seen } = playRound(shoe, pos, { tc, index: counting });
-        for (const c of seen) rc += hiLo(c);
-        n++; const pl = r * bet; s += pl; s2 += pl * pl; sb += bet; sr += r;
-        const k = Math.max(-3, Math.min(6, Math.floor(tc)));
-        const b = buckets[k] || (buckets[k] = { n: 0, sum: 0 }); b.n++; b.sum += r;
+  // Simulated annealing over plans (one recipe per day).
+  function anneal(pantry, H, opt) {
+    const o = Object.assign({ iters: 6000, restarts: 3, seed: 1, T0: 2.0, T1: 0.02 }, DEFAULTS, opt || {});
+    const rng = mulberry32(o.seed);
+    let best = null, bestCost = Infinity, history = [];
+    for (let rs = 0; rs < o.restarts; rs++) {
+      let cur = rs === 0 ? greedyPlan(pantry, H, o) : randomPlan(H, rng);
+      let curCost = simulate(cur, pantry, H, o).cost;
+      for (let it = 0; it < o.iters; it++) {
+        const T = o.T0 * Math.pow(o.T1 / o.T0, it / o.iters);
+        const nxt = cur.slice();
+        if (rng() < 0.7) nxt[Math.floor(rng() * H)] = Math.floor(rng() * RECIPES.length);
+        else { const a = Math.floor(rng() * H), b = Math.floor(rng() * H); const t = nxt[a]; nxt[a] = nxt[b]; nxt[b] = t; }
+        const c = simulate(nxt, pantry, H, o).cost;
+        if (c <= curCost || rng() < Math.exp((curCost - c) / T)) { cur = nxt; curCost = c; }
+        if (curCost < bestCost) { bestCost = curCost; best = cur.slice(); }
+        if (rs === 0 && it % 200 === 0) history.push(bestCost);
       }
     }
-    return {
-      mode: o.mode, hands: n,
-      perHand: s / n, se: Math.sqrt(Math.max(0, s2 / n - (s / n) ** 2) / n),
-      avgBet: sb / n, edgePerUnitBet: s / sb,
-      byTrueCount: Object.fromEntries(Object.entries(buckets).map(([k, b]) => [k, { hands: b.n, perHand: b.sum / b.n }])),
-    };
+    return { plan: best, cost: bestCost, history };
   }
 
-  // Bankroll path (units) for one strategy, for the variance chart.
-  function path(opt) {
-    const o = Object.assign({ hands: 3000, decks: 6, penetration: 0.75, seed: 5, mode: "flat", ramp: betFor }, opt || {});
-    const rng = mulberry32(o.seed), counting = o.mode === "count", out = [0]; let n = 0;
-    while (n < o.hands) {
-      const shoe = newShoe(o.decks, rng), pos = { i: 0 }; let rc = 0; const limit = Math.floor(shoe.length * o.penetration);
-      while (pos.i < limit && n < o.hands) {
-        const tc = rc / Math.max(0.5, (shoe.length - pos.i) / 52), bet = counting ? o.ramp(tc) : 1, { r, seen } = playRound(shoe, pos, { tc, index: counting });
-        for (const c of seen) rc += hiLo(c);
-        out.push(out[out.length - 1] + r * bet); n++;
-      }
-    }
+  function randomPantry(rng, H) {
+    const n = 8 + Math.floor(rng() * 7), out = [];
+    for (let i = 0; i < n; i++) out.push({ name: INGREDIENTS[Math.floor(rng() * INGREDIENTS.length)], qty: 1 + Math.floor(rng() * 5), exp: 1 + Math.floor(rng() * (H + 3)) });
     return out;
   }
 
-  const api = { RANKS, SUITS, hiLo, val, mulberry32, newShoe, total, basic, decide, shouldSplit, betFor, playRound, simulate, path };
-  if (typeof module !== "undefined" && module.exports) module.exports = api; else root.CountSense = api;
+  const api = { RECIPES, INGREDIENTS, DEFAULTS, simulate, noPlanWaste, mulberry32, randomPlan, greedyPlan, anneal, randomPantry };
+  if (typeof module !== "undefined" && module.exports) module.exports = api; else root.UseItUp = api;
 })(typeof window !== "undefined" ? window : globalThis);
